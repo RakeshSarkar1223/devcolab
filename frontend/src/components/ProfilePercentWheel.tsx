@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState, useEffect } from "react";
 
 export interface ProfilePercentWheelProps {
   percentage: number;
@@ -25,6 +25,12 @@ export default function ProfilePercentWheel({
   showBadge = false,
   className = "",
 }: ProfilePercentWheelProps) {
+  const [imgError, setImgError] = useState(false);
+
+  useEffect(() => {
+    setImgError(false);
+  }, [avatarUrl]);
+
   // Clamp percentage between 0 and 100
   const clamped = Math.min(100, Math.max(0, Math.round(percentage)));
 
@@ -148,16 +154,14 @@ export default function ProfilePercentWheel({
             className="rounded-full overflow-hidden flex items-center justify-center bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-200 font-semibold shadow-inner"
             style={{ width: innerSize, height: innerSize }}
           >
-            {avatarUrl ? (
+            {avatarUrl && !imgError ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 src={avatarUrl}
                 alt={name || "Avatar"}
+                referrerPolicy="no-referrer"
                 className="w-full h-full object-cover"
-                onError={(e) => {
-                  // Fallback to initials if image URL fails to load
-                  (e.target as HTMLElement).style.display = "none";
-                }}
+                onError={() => setImgError(true)}
               />
             ) : (
               <span

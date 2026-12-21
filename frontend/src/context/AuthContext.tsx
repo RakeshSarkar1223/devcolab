@@ -1,117 +1,251 @@
 "use client";
 
-import React, { createContext, useContext, useState, useEffect, ReactNode } from "react";
-import { AuthResponse, CurrentUser, LoginRequest, RegisterRequest } from "@/types";
-import { authApi, getStoredToken, getStoredUser, clearAuth, setStoredToken, setStoredUser } from "@/lib/api";
+import React, { createContext, useContext, useState, useEffect, useRef, ReactNode } from "react";
+import {
+  SessionProvider,
+  useSession,
+  signIn as nextAuthSignIn,
+  signOut as nextAuthSignOut,
+} from "next-auth/react";
+import { CurrentUser, LoginRequest, RegisterRequest } from "@/types";
+import {
+  authApi,
+  clearAuth,
+  clearLegacyLocalAuth,
+  setStoredUser,
+} from "@/lib/api";
 
 interface AuthContextType {
-  currentUser: AuthResponse | null;
-  token: string | null;
+  currentUser: CurrentUser | null;
   isAuthenticated: boolean;
   isLoading: boolean;
-  login: (data: LoginRequest) => Promise<AuthResponse>;
-  register: (data: RegisterRequest) => Promise<AuthResponse>;
-  logout: () => void;
+  authError: string | null;
+  clearAuthError: () => void;
+  login: (data: LoginRequest) => Promise<CurrentUser>;
+  register: (data: RegisterRequest) => Promise<CurrentUser>;
+  loginWithGoogle: () => Promise<void>;
+  logout: () => Promise<void>;
   refreshUser: () => Promise<CurrentUser | null>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-export function AuthProvider({ children }: { children: ReactNode }) {
-  const [currentUser, setCurrentUser] = useState<AuthResponse | null>(null);
-  const [token, setToken] = useState<string | null>(null);
+function AuthProviderInner({ children }: { children: ReactNode }) {
+  const { data: session, status: sessionStatus } = useSession();
+  const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [authError, setAuthError] = useState<string | null>(null);
 
-  // Initialize auth state from localStorage on client mount
+  const syncedGoogleTokenRef = useRef<string | null>(null);
+  const backendSessionEstablishedRef = useRef<boolean>(false);
+
+  // Sync Google OAuth token with backend (/api/auth/google) or check backend cookie (/api/auth/me)
   useEffect(() => {
-    try {
-      const storedToken = getStoredToken();
-      const storedUser = getStoredUser();
-
-      if (storedToken && storedUser) {
-        setToken(storedToken);
-        setCurrentUser(storedUser);
-      }
-    } catch (err) {
-      console.error("Error reading stored authentication:", err);
-    } finally {
-      setIsLoading(false);
+    if (sessionStatus === "loading") {
+      return;
     }
-  }, []);
 
-  const login = async (data: LoginRequest): Promise<AuthResponse> => {
+    let active = true;
+
+    const run = async () => {
+      clearLegacyLocalAuth();
+
+      const googleIdToken = session?.googleIdToken;
+
+      if (sessionStatus === "authenticated" && googleIdToken) {
+        if (syncedGoogleTokenRef.current === googleIdToken) {
+          return;
+        }
+        syncedGoogleTokenRef.current = googleIdToken;
+
+        if (active) {
+          setIsLoading(true);
+          setAuthError(null);
+        }
+
+        try {
+          const response = await authApi.googleLogin(googleIdToken);
+          const user: CurrentUser = {
+            id: response.id,
+            email: response.email,
+            verified: response.verified,
+            created_at: response.created_at,
+            updated_at: response.updated_at,
+          };
+          backendSessionEstablishedRef.current = true;
+          if (active) {
+            setCurrentUser(user);
+          }
+          setStoredUser(user);
+        } catch (err: unknown) {
+          const message =
+            err instanceof Error ? err.message : "Google authentication failed";
+          clearAuth();
+          backendSessionEstablishedRef.current = false;
+          if (active) {
+            setCurrentUser(null);
+            setAuthError(message);
+          }
+        } finally {
+          // Clear the temporary NextAuth session so the backend HttpOnly cookie is the sole session
+          try {
+            await nextAuthSignOut({ redirect: false });
+          } catch {
+            // ignore
+          }
+          if (active) {
+            setIsLoading(false);
+          }
+        }
+        return;
+      }
+
+      if (backendSessionEstablishedRef.current) {
+        if (active) {
+          setIsLoading(false);
+        }
+        return;
+      }
+
+      try {
+        const verifiedUser = await authApi.getCurrentUser();
+        if (verifiedUser) {
+          backendSessionEstablishedRef.current = true;
+          if (active) {
+            setCurrentUser(verifiedUser);
+          }
+          setStoredUser(verifiedUser);
+        } else {
+          clearAuth();
+          if (active) {
+            setCurrentUser(null);
+          }
+        }
+      } catch {
+        // No valid cookie session — clear sessionStorage so user must login/register
+        clearAuth();
+        if (active) {
+          setCurrentUser(null);
+        }
+      } finally {
+        if (active) {
+          setIsLoading(false);
+        }
+      }
+    };
+
+    run();
+    return () => {
+      active = false;
+    };
+  }, [sessionStatus, session?.googleIdToken]);
+
+  const login = async (data: LoginRequest): Promise<CurrentUser> => {
     setIsLoading(true);
+    setAuthError(null);
     try {
       const response = await authApi.login(data);
-      if (response.token) {
-        setToken(response.token);
-        setCurrentUser(response);
-        setStoredToken(response.token);
-        setStoredUser(response);
-      }
-      return response;
+      const user: CurrentUser = {
+        id: response.id,
+        email: response.email,
+        verified: response.verified,
+        created_at: response.created_at,
+        updated_at: response.updated_at,
+      };
+      backendSessionEstablishedRef.current = true;
+      setCurrentUser(user);
+      setStoredUser(user);
+      return user;
     } finally {
       setIsLoading(false);
     }
   };
 
-  const register = async (data: RegisterRequest): Promise<AuthResponse> => {
+  const register = async (data: RegisterRequest): Promise<CurrentUser> => {
     setIsLoading(true);
+    setAuthError(null);
     try {
       const response = await authApi.register(data);
-      if (response.token) {
-        setToken(response.token);
-        setCurrentUser(response);
-        setStoredToken(response.token);
-        setStoredUser(response);
-      }
-      return response;
+      const user: CurrentUser = {
+        id: response.id,
+        email: response.email,
+        verified: response.verified,
+        created_at: response.created_at,
+        updated_at: response.updated_at,
+      };
+      backendSessionEstablishedRef.current = true;
+      setCurrentUser(user);
+      setStoredUser(user);
+      return user;
     } finally {
       setIsLoading(false);
     }
   };
 
-  const logout = () => {
-    clearAuth();
-    setCurrentUser(null);
-    setToken(null);
+  const loginWithGoogle = async () => {
+    setAuthError(null);
+    syncedGoogleTokenRef.current = null;
+    await nextAuthSignIn("google", { redirectTo: "/" });
+  };
+
+  const logout = async () => {
+    backendSessionEstablishedRef.current = false;
+    syncedGoogleTokenRef.current = null;
+    setAuthError(null);
+    try {
+      await authApi.logout();
+    } catch (err) {
+      console.error("Failed to clear auth cookie on server:", err);
+    }
+    try {
+      await nextAuthSignOut({ redirect: false });
+    } catch {
+      // ignore
+    } finally {
+      clearAuth();
+      setCurrentUser(null);
+    }
   };
 
   const refreshUser = async (): Promise<CurrentUser | null> => {
-    if (!token) return null;
     try {
       const user = await authApi.getCurrentUser();
-      if (currentUser && user) {
-        const updated: AuthResponse = {
-          ...currentUser,
-          id: user.id,
-          email: user.email,
-          verified: user.verified,
-          created_at: user.created_at,
-          updated_at: user.updated_at,
-        };
-        setCurrentUser(updated);
-        setStoredUser(updated);
+      if (user) {
+        backendSessionEstablishedRef.current = true;
+        setCurrentUser(user);
+        setStoredUser(user);
       }
       return user;
     } catch (err) {
-      console.error("Failed to refresh current user:", err);
-      return null;
+      backendSessionEstablishedRef.current = false;
+      clearAuth();
+      setCurrentUser(null);
+      throw err;
     }
   };
 
   const value: AuthContextType = {
     currentUser,
-    token,
-    isAuthenticated: !!currentUser && !!token,
+    isAuthenticated: !!currentUser,
     isLoading,
+    authError,
+    clearAuthError: () => setAuthError(null),
     login,
     register,
+    loginWithGoogle,
     logout,
     refreshUser,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  return (
+    <SessionProvider basePath="/api/nextauth">
+      <AuthProviderInner>{children}</AuthProviderInner>
+    </SessionProvider>
+  );
 }
 
 export function useAuth(): AuthContextType {

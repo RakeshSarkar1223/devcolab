@@ -1,17 +1,18 @@
 package com.devcolab.auth.event;
 
+import lombok.*;
+
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
 public class UserCreatedEvent {
     private String email;
-    public UserCreatedEvent(){}
+    private String name;
+    private String avatar;
     public UserCreatedEvent(String email){
         this.email = email;
     }
 
-    public String getEmail() {
-        return email;
-    }
 
-    public void setEmail(String email){
-        this.email = email;
-    }
 }

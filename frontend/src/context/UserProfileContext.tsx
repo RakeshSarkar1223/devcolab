@@ -178,45 +178,75 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
     // First check local draft cache for instant responsiveness
     let cachedDraft: Partial<UserProfile> | null = null;
     try {
-      const stored = localStorage.getItem(getStorageKey(currentUser.email));
+      const stored = sessionStorage.getItem(getStorageKey(currentUser.email));
       if (stored) {
         cachedDraft = JSON.parse(stored);
       }
     } catch {
-      // Ignore localStorage parse errors
+      // Ignore sessionStorage parse errors
     }
 
     try {
       let fetched: UserProfile | null = null;
-      try {
-        fetched = await userApi.getByEmail(currentUser.email);
-      } catch {
-        // If not found by email, try by ID
+      let lastError: unknown = null;
+
+      // Retry briefly on 404 in case Kafka user-created consumer is still creating the profile
+      const delays = [0, 800, 1500];
+      for (const delay of delays) {
+        if (delay > 0) {
+          await new Promise((resolve) => setTimeout(resolve, delay));
+        }
         try {
-          fetched = await userApi.getById(currentUser.id);
-        } catch {
-          // Profile may not exist yet in user service database
+          fetched = await userApi.getMe();
+          lastError = null;
+          break;
+        } catch (err: unknown) {
+          lastError = err;
+          const msg = err instanceof Error ? err.message : "";
+          // If backend doesn't have /me yet (e.g., before restart), try email route
+          if (
+            msg.includes("400") ||
+            msg.includes("Failed to convert value") ||
+            msg.includes('For input string: "me"')
+          ) {
+            try {
+              fetched = await userApi.getByEmail(currentUser.email);
+              lastError = null;
+              break;
+            } catch (emailErr: unknown) {
+              lastError = emailErr;
+            }
+          }
+          const finalMsg = lastError instanceof Error ? lastError.message : "";
+          if (!finalMsg.toLowerCase().includes("not found") && !finalMsg.includes("404")) {
+            break;
+          }
         }
       }
 
+      if (lastError && !fetched) {
+        console.warn("Could not load profile from user-service:", lastError);
+        setError(lastError instanceof Error ? lastError.message : "Failed to load user profile");
+      }
+
       if (fetched) {
-        // Merge with any newer local cached values if present
-        const merged: UserProfile = {
+        // Always prefer backend values; keep existing fields populated cleanly
+        const normalized: UserProfile = {
           ...fetched,
-          name: fetched.name || cachedDraft?.name || "",
-          bio: fetched.bio || cachedDraft?.bio || "",
-          skills: fetched.skills || cachedDraft?.skills || "",
-          college: fetched.college || cachedDraft?.college || "",
-          department: fetched.department || cachedDraft?.department || "",
-          social_links: fetched.social_links || cachedDraft?.social_links || "",
-          avatar_link: fetched.avatar_link || cachedDraft?.avatar_link || "",
+          name: fetched.name ?? cachedDraft?.name ?? "",
+          bio: fetched.bio ?? cachedDraft?.bio ?? "",
+          skills: fetched.skills ?? cachedDraft?.skills ?? "",
+          college: fetched.college ?? cachedDraft?.college ?? "",
+          department: fetched.department ?? cachedDraft?.department ?? "",
+          social_links: fetched.social_links ?? cachedDraft?.social_links ?? "",
+          avatar_link: fetched.avatar_link ?? cachedDraft?.avatar_link ?? "",
         };
-        setProfile(merged);
-        localStorage.setItem(getStorageKey(currentUser.email), JSON.stringify(merged));
+        setProfile(normalized);
+        sessionStorage.setItem(getStorageKey(currentUser.email), JSON.stringify(normalized));
       } else {
-        // Provide local fallback profile using currentUser info
+        // Provide local fallback profile using currentUser info (id 0 means not yet saved in user service)
         const fallback: UserProfile = {
-          id: currentUser.id,
+          id: 0,
           email: currentUser.email,
           name: cachedDraft?.name || "",
           bio: cachedDraft?.bio || "",
@@ -229,14 +259,15 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
           updated_at: currentUser.updated_at,
         };
         setProfile(fallback);
-        localStorage.setItem(getStorageKey(currentUser.email), JSON.stringify(fallback));
+        sessionStorage.setItem(getStorageKey(currentUser.email), JSON.stringify(fallback));
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to load user profile";
       setError(msg);
+      console.warn("Failed to load user profile:", err);
       // Fallback state
       const fallback: UserProfile = {
-        id: currentUser.id,
+        id: 0,
         email: currentUser.email,
         name: cachedDraft?.name || "",
         bio: cachedDraft?.bio || "",
@@ -282,7 +313,7 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
     };
     setProfile(optimistic);
     try {
-      localStorage.setItem(getStorageKey(currentUser.email), JSON.stringify(optimistic));
+      sessionStorage.setItem(getStorageKey(currentUser.email), JSON.stringify(optimistic));
     } catch {
       // ignore
     }
@@ -307,7 +338,7 @@ export function UserProfileProvider({ children }: { children: ReactNode }) {
 
       setProfile(saved);
       try {
-        localStorage.setItem(getStorageKey(currentUser.email), JSON.stringify(saved));
+        sessionStorage.setItem(getStorageKey(currentUser.email), JSON.stringify(saved));
       } catch {
         // ignore
       }

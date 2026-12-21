@@ -345,19 +345,6 @@ export default function ProfileSectionTopRight({
                   {stats.percentage < 100 ? "Complete Profile →" : "Edit Profile"}
                 </button>
 
-                {onNavigateToTab && (
-                  <button
-                    onClick={() => {
-                      setIsOpen(false);
-                      onNavigateToTab("users");
-                    }}
-                    className="py-1.5 px-2.5 border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-200 dark:hover:bg-zinc-800 rounded-md text-zinc-700 dark:text-zinc-300 transition-colors cursor-pointer"
-                    title="View all user profiles in database"
-                  >
-                    Directory
-                  </button>
-                )}
-
                 <button
                   onClick={() => {
                     setIsOpen(false);

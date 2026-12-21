@@ -24,51 +24,69 @@ import {
   UserRequest,
 } from "@/types";
 
-const TOKEN_KEY = "devcolab_auth_token";
+const LEGACY_TOKEN_KEY = "devcolab_auth_token";
 const USER_KEY = "devcolab_auth_user";
 
-export function getStoredToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return localStorage.getItem(TOKEN_KEY);
+function toCurrentUser(user: AuthResponse | CurrentUser): CurrentUser {
+  return {
+    id: user.id,
+    email: user.email,
+    verified: user.verified,
+    created_at: user.created_at,
+    updated_at: user.updated_at,
+  };
 }
 
-export function setStoredToken(token: string): void {
+export function clearLegacyLocalAuth(): void {
   if (typeof window === "undefined") return;
-  localStorage.setItem(TOKEN_KEY, token);
+  localStorage.removeItem(LEGACY_TOKEN_KEY);
+  localStorage.removeItem(USER_KEY);
+  const keysToRemove: string[] = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (key && key.startsWith("devcolab_profile_draft_")) {
+      keysToRemove.push(key);
+    }
+  }
+  keysToRemove.forEach((key) => localStorage.removeItem(key));
 }
 
-export function getStoredUser(): AuthResponse | null {
+export function getStoredUser(): CurrentUser | null {
   if (typeof window === "undefined") return null;
-  const raw = localStorage.getItem(USER_KEY);
+  const raw = sessionStorage.getItem(USER_KEY);
   if (!raw) return null;
   try {
-    return JSON.parse(raw);
+    const parsed = JSON.parse(raw) as AuthResponse | CurrentUser;
+    return toCurrentUser(parsed);
   } catch {
     return null;
   }
 }
 
-export function setStoredUser(user: AuthResponse): void {
+export function setStoredUser(user: AuthResponse | CurrentUser): void {
   if (typeof window === "undefined") return;
-  localStorage.setItem(USER_KEY, JSON.stringify(user));
+  sessionStorage.setItem(USER_KEY, JSON.stringify(toCurrentUser(user)));
 }
 
 export function clearAuth(): void {
   if (typeof window === "undefined") return;
-  localStorage.removeItem(TOKEN_KEY);
-  localStorage.removeItem(USER_KEY);
+  sessionStorage.removeItem(USER_KEY);
+  const keysToRemove: string[] = [];
+  for (let i = 0; i < sessionStorage.length; i++) {
+    const key = sessionStorage.key(i);
+    if (key && key.startsWith("devcolab_profile_draft_")) {
+      keysToRemove.push(key);
+    }
+  }
+  keysToRemove.forEach((key) => sessionStorage.removeItem(key));
+  clearLegacyLocalAuth();
 }
 
 async function request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-  const token = getStoredToken();
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     ...(options.headers as Record<string, string>),
   };
-
-  if (token && !headers["Authorization"]) {
-    headers["Authorization"] = `Bearer ${token}`;
-  }
 
   const user = getStoredUser();
   if (user?.id && !headers["X-User-Id"]) {
@@ -79,6 +97,7 @@ async function request<T>(endpoint: string, options: RequestInit = {}): Promise<
   try {
     response = await fetch(endpoint, {
       ...options,
+      credentials: "include",
       headers,
     });
   } catch (netErr: unknown) {
@@ -144,10 +163,7 @@ export const authApi = {
       method: "POST",
       body: JSON.stringify(data),
     });
-    if (res.token) {
-      setStoredToken(res.token);
-      setStoredUser(res);
-    }
+    setStoredUser(res);
     return res;
   },
 
@@ -156,11 +172,23 @@ export const authApi = {
       method: "POST",
       body: JSON.stringify(data),
     });
-    if (res.token) {
-      setStoredToken(res.token);
-      setStoredUser(res);
-    }
+    setStoredUser(res);
     return res;
+  },
+
+  async googleLogin(googleIdToken: string): Promise<AuthResponse> {
+    const res = await request<AuthResponse>("/api/auth/google", {
+      method: "POST",
+      body: JSON.stringify({ token: googleIdToken }),
+    });
+    setStoredUser(res);
+    return res;
+  },
+
+  async logout(): Promise<void> {
+    await request<void>("/api/auth/logout", {
+      method: "POST",
+    });
   },
 
   async getCurrentUser(): Promise<CurrentUser> {
@@ -176,8 +204,8 @@ export const userApi = {
     return request<string>("/api/user/hello");
   },
 
-  async getAll(): Promise<UserProfile[]> {
-    return request<UserProfile[]>("/api/user");
+  async getMe(): Promise<UserProfile> {
+    return request<UserProfile>("/api/user/me");
   },
 
   async getById(id: number | string): Promise<UserProfile> {

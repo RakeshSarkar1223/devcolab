@@ -14,7 +14,16 @@ public class KafkaConsumerService {
 
     @KafkaListener(topics = "user-created", groupId = "user-group")
     public void consume(UserCreatedEvent event){
-        User user = User.builder().email(event.getEmail()).build();
+        User user;
+        if(event.getName() == null) {
+            user = User.builder().email(event.getEmail()).build();
+        }
+        else {
+            user = User.builder().email(event.getEmail())
+                    .name(event.getName())
+                    .avatarLink(event.getAvatar())
+                    .build();
+        }
         userRepository.save(user);
         System.out.println("User registered successfully, email -> " + user.getEmail());
     }

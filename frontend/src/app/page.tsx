@@ -4,12 +4,13 @@ import React, { useState } from "react";
 import Navbar from "@/components/Navbar";
 import ServiceHealth from "@/components/ServiceHealth";
 import AuthSection from "@/components/AuthSection";
-import UsersSection from "@/components/UsersSection";
 import ProjectsSection from "@/components/ProjectsSection";
 import NotificationsSection from "@/components/NotificationsSection";
 import ProfileEditModal from "@/components/ProfileEditModal";
+import { useAuth } from "@/context/AuthContext";
 
 export default function Home() {
+  const { isAuthenticated, isLoading } = useAuth();
   const [activeTab, setActiveTab] = useState<string>("projects");
 
   return (
@@ -22,22 +23,31 @@ export default function Home() {
 
       {/* Main Content Area */}
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-8">
-        {activeTab === "health" && <ServiceHealth />}
-        {activeTab === "auth" && (
-          <AuthSection
-            onSuccess={() => setActiveTab("projects")}
-            onCancel={() => setActiveTab("projects")}
-          />
-        )}
-        {activeTab === "users" && <UsersSection />}
-        {activeTab === "projects" && (
-          <ProjectsSection onNavigateToAuth={() => setActiveTab("auth")} />
-        )}
-        {activeTab === "notifications" && (
-          <NotificationsSection
-            onNavigateToAuth={() => setActiveTab("auth")}
-            onNavigateToProjects={() => setActiveTab("projects")}
-          />
+        {isLoading ? (
+          <div className="flex items-center justify-center py-24 text-sm text-zinc-500 dark:text-zinc-400">
+            Checking session...
+          </div>
+        ) : !isAuthenticated ? (
+          <AuthSection onSuccess={() => setActiveTab("projects")} />
+        ) : (
+          <>
+            {activeTab === "health" && <ServiceHealth />}
+            {activeTab === "auth" && (
+              <AuthSection
+                onSuccess={() => setActiveTab("projects")}
+                onCancel={() => setActiveTab("projects")}
+              />
+            )}
+            {activeTab === "projects" && (
+              <ProjectsSection onNavigateToAuth={() => setActiveTab("auth")} />
+            )}
+            {activeTab === "notifications" && (
+              <NotificationsSection
+                onNavigateToAuth={() => setActiveTab("auth")}
+                onNavigateToProjects={() => setActiveTab("projects")}
+              />
+            )}
+          </>
         )}
       </main>
 
