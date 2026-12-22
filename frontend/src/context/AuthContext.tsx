@@ -141,45 +141,35 @@ function AuthProviderInner({ children }: { children: ReactNode }) {
   }, [sessionStatus, session?.googleIdToken]);
 
   const login = async (data: LoginRequest): Promise<CurrentUser> => {
-    setIsLoading(true);
     setAuthError(null);
-    try {
-      const response = await authApi.login(data);
-      const user: CurrentUser = {
-        id: response.id,
-        email: response.email,
-        verified: response.verified,
-        created_at: response.created_at,
-        updated_at: response.updated_at,
-      };
-      backendSessionEstablishedRef.current = true;
-      setCurrentUser(user);
-      setStoredUser(user);
-      return user;
-    } finally {
-      setIsLoading(false);
-    }
+    const response = await authApi.login(data);
+    const user: CurrentUser = {
+      id: response.id,
+      email: response.email,
+      verified: response.verified,
+      created_at: response.created_at,
+      updated_at: response.updated_at,
+    };
+    backendSessionEstablishedRef.current = true;
+    setCurrentUser(user);
+    setStoredUser(user);
+    return user;
   };
 
   const register = async (data: RegisterRequest): Promise<CurrentUser> => {
-    setIsLoading(true);
     setAuthError(null);
-    try {
-      const response = await authApi.register(data);
-      const user: CurrentUser = {
-        id: response.id,
-        email: response.email,
-        verified: response.verified,
-        created_at: response.created_at,
-        updated_at: response.updated_at,
-      };
-      backendSessionEstablishedRef.current = true;
-      setCurrentUser(user);
-      setStoredUser(user);
-      return user;
-    } finally {
-      setIsLoading(false);
-    }
+    const response = await authApi.register(data);
+    const user: CurrentUser = {
+      id: response.id,
+      email: response.email,
+      verified: response.verified,
+      created_at: response.created_at,
+      updated_at: response.updated_at,
+    };
+    backendSessionEstablishedRef.current = true;
+    setCurrentUser(user);
+    setStoredUser(user);
+    return user;
   };
 
   const loginWithGoogle = async () => {

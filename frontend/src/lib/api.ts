@@ -8,7 +8,9 @@ import {
   DiffResult,
   FileContent,
   FileNode,
+  ForgotPasswordRequest,
   LoginRequest,
+  MessageResponse,
   Notification,
   NotificationRequest,
   Project,
@@ -18,6 +20,7 @@ import {
   ProjectRequest,
   PullRequest,
   RegisterRequest,
+  ResetPasswordRequest,
   UnreadCountResponse,
   UpdateMemberRequest,
   UserProfile,
@@ -193,6 +196,20 @@ export const authApi = {
 
   async getCurrentUser(): Promise<CurrentUser> {
     return request<CurrentUser>("/api/auth/me");
+  },
+
+  async forgotPassword(data: ForgotPasswordRequest): Promise<MessageResponse> {
+    return request<MessageResponse>("/api/auth/forgot-password", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async resetPassword(data: ResetPasswordRequest): Promise<MessageResponse> {
+    return request<MessageResponse>("/api/auth/reset-password", {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
   },
 };
 

@@ -1,19 +1,19 @@
 package com.devcolab.auth.service;
 
-import com.devcolab.auth.dto.AuthResponse;
-import com.devcolab.auth.dto.LoginRequest;
-import com.devcolab.auth.dto.RegisterRequest;
-import com.devcolab.auth.dto.UserResponse;
+import com.devcolab.auth.dto.*;
 import com.devcolab.auth.event.UserCreatedEvent;
 import com.devcolab.auth.kafka.KafkaProducerService;
 import com.devcolab.auth.model.User;
 import com.devcolab.auth.repository.UserRepository;
 import com.devcolab.auth.utils.JwtUtil;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
@@ -23,6 +23,14 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final JwtUtil jwtUtil;
     private final KafkaProducerService kafkaProducerService;
+    private final PasswordResetTokenService passwordResetTokenService;
+    private final EmailService emailService;
+
+    @Value("${app.frontend-url}")
+    private String frontendUrl;
+
+    @Value("${app.password-reset.expiration-minutes}")
+    private Long expirationMinutes;
 
     @Transactional
     public AuthResponse register(RegisterRequest request) {
@@ -85,5 +93,36 @@ public class AuthService {
         } catch (Exception e) {
             return null;
         }
+    }
+
+
+    public void forgotPassword(ForgotPasswordRequest request) {
+        String email = request.getEmail().trim().toLowerCase();
+
+        // Return silently if user doesn't exist to prevent email enumeration
+        if (userRepository.findByEmail(email).isEmpty()) {
+            return;
+        }
+
+        Optional<String> token = passwordResetTokenService.createToken(email);
+        if (token.isEmpty()) {
+            return;
+        }
+
+        String resetLink = frontendUrl + "/reset-password?token=" + token.get();
+        emailService.sendPasswordResetEmail(email, resetLink, expirationMinutes);
+    }
+
+
+    @Transactional
+    public void resetPassword(ResetPasswordRequest request) {
+        String email = passwordResetTokenService.consumeToken(request.getToken())
+                .orElseThrow(() -> new IllegalArgumentException("Invalid or expired reset token"));
+
+        User user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new IllegalArgumentException("Invalid or expired reset token"));
+
+        user.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        userRepository.save(user);
     }
 }
