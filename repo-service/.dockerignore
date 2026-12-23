@@ -1,0 +1,9 @@
+target/
+git-repositories/
+.git/
+.idea/
+.vscode/
+.env
+.env.*
+*.log
+HELP.md
