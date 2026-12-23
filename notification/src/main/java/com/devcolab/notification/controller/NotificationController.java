@@ -6,6 +6,8 @@ import com.devcolab.notification.dto.NotificationResponse;
 import com.devcolab.notification.dto.UnreadCountResponse;
 import com.devcolab.notification.exception.UnauthorizedException;
 import com.devcolab.notification.service.NotificationService;
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
@@ -22,10 +24,30 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class NotificationController {
 
+    private static final String AUTH_COOKIE_NAME = "devcolab_auth_token";
+
     private final NotificationService notificationService;
     private final AuthClient authClient;
 
-    private Long getLoggedInUserId(String token) {
+    private String resolveAuthToken(String authHeader, HttpServletRequest request) {
+        if (authHeader != null && !authHeader.isBlank()) {
+            return authHeader.trim();
+        }
+        if (request == null || request.getCookies() == null) {
+            return null;
+        }
+        for (Cookie cookie : request.getCookies()) {
+            if (AUTH_COOKIE_NAME.equals(cookie.getName())
+                    && cookie.getValue() != null
+                    && !cookie.getValue().isBlank()) {
+                return "Bearer " + cookie.getValue().trim();
+            }
+        }
+        return null;
+    }
+
+    private Long getLoggedInUserId(String authHeader, HttpServletRequest request) {
+        String token = resolveAuthToken(authHeader, request);
         if (token == null || token.isBlank()) {
             throw new UnauthorizedException("Authorization token is required");
         }
@@ -63,8 +85,9 @@ public class NotificationController {
      */
     @GetMapping
     public ResponseEntity<List<NotificationResponse>> getAllNotifications(
-            @RequestHeader(HttpHeaders.AUTHORIZATION) String token) {
-        Long userId = getLoggedInUserId(token);
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String token,
+            HttpServletRequest request) {
+        Long userId = getLoggedInUserId(token, request);
         return ResponseEntity.ok(notificationService.getNotificationsForUser(userId));
     }
 
@@ -74,8 +97,9 @@ public class NotificationController {
      */
     @GetMapping("/unread")
     public ResponseEntity<List<NotificationResponse>> getUnreadNotifications(
-            @RequestHeader(HttpHeaders.AUTHORIZATION) String token) {
-        Long userId = getLoggedInUserId(token);
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String token,
+            HttpServletRequest request) {
+        Long userId = getLoggedInUserId(token, request);
         return ResponseEntity.ok(notificationService.getUnreadNotificationsForUser(userId));
     }
 
@@ -85,8 +109,9 @@ public class NotificationController {
      */
     @GetMapping("/unread-count")
     public ResponseEntity<UnreadCountResponse> getUnreadCount(
-            @RequestHeader(HttpHeaders.AUTHORIZATION) String token) {
-        Long userId = getLoggedInUserId(token);
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String token,
+            HttpServletRequest request) {
+        Long userId = getLoggedInUserId(token, request);
         long count = notificationService.getUnreadCount(userId);
         return ResponseEntity.ok(new UnreadCountResponse(count, userId));
     }
@@ -98,8 +123,9 @@ public class NotificationController {
     @PatchMapping("/{id}/read")
     public ResponseEntity<NotificationResponse> markAsRead(
             @PathVariable UUID id,
-            @RequestHeader(HttpHeaders.AUTHORIZATION) String token) {
-        Long userId = getLoggedInUserId(token);
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String token,
+            HttpServletRequest request) {
+        Long userId = getLoggedInUserId(token, request);
         return ResponseEntity.ok(notificationService.markAsRead(id, userId));
     }
 
@@ -109,8 +135,9 @@ public class NotificationController {
      */
     @PatchMapping("/read-all")
     public ResponseEntity<Map<String, Object>> markAllAsRead(
-            @RequestHeader(HttpHeaders.AUTHORIZATION) String token) {
-        Long userId = getLoggedInUserId(token);
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String token,
+            HttpServletRequest request) {
+        Long userId = getLoggedInUserId(token, request);
         int updatedCount = notificationService.markAllAsRead(userId);
         return ResponseEntity.ok(Map.of(
                 "message", "All notifications marked as read",
@@ -126,8 +153,9 @@ public class NotificationController {
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteNotification(
             @PathVariable UUID id,
-            @RequestHeader(HttpHeaders.AUTHORIZATION) String token) {
-        Long userId = getLoggedInUserId(token);
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String token,
+            HttpServletRequest request) {
+        Long userId = getLoggedInUserId(token, request);
         notificationService.deleteNotification(id, userId);
         return ResponseEntity.noContent().build();
     }
@@ -139,8 +167,9 @@ public class NotificationController {
     @GetMapping("/{id}")
     public ResponseEntity<NotificationResponse> getNotificationById(
             @PathVariable UUID id,
-            @RequestHeader(HttpHeaders.AUTHORIZATION) String token) {
-        Long userId = getLoggedInUserId(token);
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String token,
+            HttpServletRequest request) {
+        Long userId = getLoggedInUserId(token, request);
         return ResponseEntity.ok(notificationService.getNotificationById(id, userId));
     }
 
@@ -152,8 +181,9 @@ public class NotificationController {
     public ResponseEntity<NotificationResponse> updateStatus(
             @PathVariable UUID id,
             @RequestBody Map<String, String> body,
-            @RequestHeader(HttpHeaders.AUTHORIZATION) String token) {
-        Long userId = getLoggedInUserId(token);
+            @RequestHeader(value = HttpHeaders.AUTHORIZATION, required = false) String token,
+            HttpServletRequest request) {
+        Long userId = getLoggedInUserId(token, request);
         String status = body != null ? body.get("status") : null;
         return ResponseEntity.ok(notificationService.updateStatus(id, status, userId));
     }

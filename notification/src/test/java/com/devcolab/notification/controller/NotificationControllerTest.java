@@ -8,6 +8,7 @@ import com.devcolab.notification.exception.GlobalExceptionHandler;
 import com.devcolab.notification.exception.ResourceNotFoundException;
 import com.devcolab.notification.service.NotificationService;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -86,10 +87,25 @@ class NotificationControllerTest {
     }
 
     @Test
+    void testGetAllNotifications_WithAuthCookie() throws Exception {
+        when(authClient.getUserId(validToken)).thenReturn(userId);
+        when(notificationService.getNotificationsForUser(userId)).thenReturn(List.of(sampleResponse));
+
+        mockMvc.perform(get("/api/notifications")
+                        .cookie(new Cookie("devcolab_auth_token", "valid-jwt-token")))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(notificationId.toString()))
+                .andExpect(jsonPath("$[0].userId").value(1));
+
+        verify(authClient).getUserId(validToken);
+        verify(notificationService).getNotificationsForUser(userId);
+    }
+
+    @Test
     void testGetAllNotifications_MissingAuthHeader() throws Exception {
         mockMvc.perform(get("/api/notifications"))
                 .andExpect(status().isUnauthorized())
-                .andExpect(jsonPath("$.error").value("Missing required header: Authorization"));
+                .andExpect(jsonPath("$.error").value("Authorization token is required"));
     }
 
     @Test

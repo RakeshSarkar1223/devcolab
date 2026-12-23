@@ -5,3 +5,29 @@ services:
     ports:
       - "6379:6379"
     restart: unless-stopped
+
+  postgres:
+    image: postgres:latest
+    container_name: devcolab-postgres
+    environment:
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USERNAME}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "5432:5432"
+    volumes:
+      - devcolab_pgdata:/var/lib/postgresql
+    restart: unless-stopped
+
+  kafka:
+    image: apache/kafka:latest
+    container_name: devcolab-kafka
+    ports:
+      - "9092:9092"
+    volumes:
+      - devcolab_kafka_data:/var/lib/kafka/data
+    restart: unless-stopped
+
+volumes:
+  devcolab_pgdata:
+  devcolab_kafka_data:
