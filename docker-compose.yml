@@ -308,6 +308,7 @@ services:
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET}
       AUTH_SECRET: ${AUTH_SECRET}
       AUTH_TRUST_HOST: "true"
+      AUTH_URL: ${FRONTEND_URL:-http://localhost:3000}
     ports:
       - "3000:3000"
     depends_on:
