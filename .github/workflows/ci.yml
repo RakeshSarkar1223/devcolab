@@ -1,0 +1,25 @@
+name: DevColab CI
+
+# WHEN this workflow runs
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch: # Lets you click "Run workflow" manually in the Actions tab
+
+# WHAT this workflow runs
+jobs:
+  compose-validate:
+    name: Validate docker-compose.yml
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Copy .env.example to .env
+        run: cp .env.example .env
+
+      - name: Validate Docker Compose syntax
+        run: docker compose config --quiet
